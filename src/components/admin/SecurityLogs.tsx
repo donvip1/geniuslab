@@ -20,11 +20,26 @@ interface AccessLog {
   user_id: string;
   email: string;
   ip_address: string;
-  user_agent: string;
+  user_agent: string | null;
   access_granted: boolean;
   reason: string;
   timestamp: string;
 }
+
+type AdminAccessLogClient = {
+  from: (table: "admin_access_logs") => {
+    select: (columns: "*") => {
+      order: (column: "timestamp", options: { ascending: boolean }) => {
+        limit: (count: number) => PromiseLike<{
+          data: AccessLog[] | null;
+          error: { message: string } | null;
+        }>;
+      };
+    };
+  };
+};
+
+const adminAccessLogClient = supabase as unknown as AdminAccessLogClient;
 
 export const SecurityLogs = () => {
   const { toast } = useToast();
@@ -44,7 +59,7 @@ export const SecurityLogs = () => {
   const fetchLogs = async () => {
     setLoading(true);
     try {
-      const { data, error } = await supabase
+      const { data, error } = await adminAccessLogClient
         .from("admin_access_logs")
         .select("*")
         .order("timestamp", { ascending: false })
@@ -81,7 +96,7 @@ export const SecurityLogs = () => {
     });
   };
 
-  const truncateUserAgent = (ua: string) => {
+  const truncateUserAgent = (ua: string | null) => {
     if (!ua || ua === "unknown") return "Unknown";
     const parts = ua.split(" ");
     return parts.slice(0, 3).join(" ") + (parts.length > 3 ? "..." : "");

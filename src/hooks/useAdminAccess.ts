@@ -9,6 +9,26 @@ interface AdminAccessResult {
   user: any;
 }
 
+type AdminAccessLogInsert = {
+  user_id: string;
+  email: string;
+  ip_address: string;
+  user_agent: string;
+  access_granted: boolean;
+  reason: string;
+  timestamp: string;
+};
+
+type AdminAccessLogClient = {
+  from: (table: "admin_access_logs") => {
+    insert: (rows: AdminAccessLogInsert[]) => PromiseLike<{
+      error: { message: string } | null;
+    }>;
+  };
+};
+
+const adminAccessLogClient = supabase as unknown as AdminAccessLogClient;
+
 export const useAdminAccess = (): AdminAccessResult => {
   const [isAdmin, setIsAdmin] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -65,15 +85,25 @@ export const useAdminAccess = (): AdminAccessResult => {
       }
 
       // Log the access in the background — never block on it.
-      supabase.from("admin_access_logs").insert([{
-        user_id: authenticatedUser.id,
-        email: authenticatedUser.email ?? "unknown",
-        ip_address: "client",
-        user_agent: navigator.userAgent,
-        access_granted: true,
-        reason: "Access granted",
-        timestamp: new Date().toISOString(),
-      }]).then(() => {}).catch(() => {});
+      void (async () => {
+        try {
+          const { error: logError } = await adminAccessLogClient
+            .from("admin_access_logs")
+            .insert([{
+              user_id: authenticatedUser.id,
+              email: authenticatedUser.email ?? "unknown",
+              ip_address: "client",
+              user_agent: navigator.userAgent,
+              access_granted: true,
+              reason: "Access granted",
+              timestamp: new Date().toISOString(),
+            }]);
+
+          if (logError) console.error("Unable to record admin access log:", logError);
+        } catch (logError) {
+          console.error("Unable to record admin access log:", logError);
+        }
+      })();
 
       setIsAdmin(true);
     } catch (error) {
