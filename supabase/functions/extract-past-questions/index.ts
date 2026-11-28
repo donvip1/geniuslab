@@ -58,7 +58,6 @@ serve(async (req) => {
     }
 
     const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY");
-    const useLovable = false;
 
     if (!GEMINI_API_KEY) {
       throw new Error("No AI API key configured. Please set GEMINI_API_KEY in Supabase secrets.");
@@ -113,23 +112,13 @@ serve(async (req) => {
 
       const visionPrompt = "Extract ALL text from this document/image. It contains exam past questions. Transcribe everything accurately: question numbers, options (A, B, C, D), answers, and any mathematical formulas or symbols. Maintain the original structure. If answers are marked or highlighted, note them clearly. IMPORTANT: Also look for and note the exam year (e.g. 'JAMB 2019', 'WAEC 2020', '2018 NECO', etc.) if visible anywhere in the document.";
 
-      if (useLovable) {
-        extractedText = await callAI([{
-          role: "user",
-          content: [
-            { type: "text", text: visionPrompt },
-            { type: "image_url", image_url: { url: `data:${mimeType};base64,${resolvedBase64}` } },
-          ],
-        }], true, LOVABLE_API_KEY, GEMINI_API_KEY);
-      } else {
-        extractedText = await callAI([{
-          role: "user",
-          content: [
-            { text: visionPrompt },
-            { inline_data: { mime_type: mimeType, data: resolvedBase64 } },
-          ],
-        }], false, LOVABLE_API_KEY, GEMINI_API_KEY);
-      }
+      extractedText = await callAI([{
+        role: "user",
+        content: [
+          { text: visionPrompt },
+          { inline_data: { mime_type: mimeType, data: resolvedBase64 } },
+        ],
+      }], false, undefined, GEMINI_API_KEY);
 
       console.log("Extracted text length:", extractedText.length);
     }
@@ -147,7 +136,7 @@ serve(async (req) => {
         const yearContent = await callAI([{
           role: "user",
           content: `Analyze this exam document text and determine the exam year. Look for patterns like "2019 JAMB", "WAEC 2020", "NECO 2018", year headers, copyright dates, or any other year indicators. Also check the filename: "${fileName || 'unknown'}".\n\nReturn ONLY a JSON object: {"year": "2020"} with the 4-digit year string. If you cannot determine the year, return {"year": null}.\n\nDocument text (first 3000 chars):\n${extractedText.substring(0, 3000)}`,
-        }], useLovable, LOVABLE_API_KEY, GEMINI_API_KEY, true);
+        }], false, undefined, GEMINI_API_KEY, true);
 
         const parsed = JSON.parse(yearContent);
         if (parsed.year && /^\d{4}$/.test(String(parsed.year))) {
@@ -254,7 +243,7 @@ was_pre_answered: true if the answer was already in the document, false if you s
         const content = await callAI([
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
-        ], useLovable, LOVABLE_API_KEY, GEMINI_API_KEY, true);
+        ], false, undefined, GEMINI_API_KEY, true);
         console.log(`AI response length (attempt 1): ${content.length}`);
         parsed = extractJSON(content);
       } catch (e) {
@@ -273,7 +262,7 @@ ${systemPrompt}`;
           const content = await callAI([
             { role: "system", content: strictPrompt },
             { role: "user", content: userPrompt },
-          ], useLovable, LOVABLE_API_KEY, GEMINI_API_KEY, true);
+          ], false, undefined, GEMINI_API_KEY, true);
           console.log(`AI response length (attempt 2): ${content.length}`);
           parsed = extractJSON(content);
         } catch (e2) {
