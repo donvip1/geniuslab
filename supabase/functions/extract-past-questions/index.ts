@@ -6,62 +6,40 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
-// Helper to call AI - uses Lovable Gateway (OpenAI-compatible) or direct Gemini
+// Helper to call AI - uses direct Gemini API
 async function callAI(
   messages: { role: string; content: any }[],
-  useLovable: boolean,
-  lovableKey: string | undefined,
+  _useLovable: boolean,
+  _lovableKey: string | undefined,
   geminiKey: string | undefined,
   jsonMode: boolean = false
 ): Promise<string> {
-  if (useLovable) {
-    const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${lovableKey}`,
-      },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        messages,
-        ...(jsonMode ? { response_format: { type: "json_object" } } : {}),
-      }),
-    });
-    if (!res.ok) {
-      const err = await res.text();
-      console.error("Lovable AI Gateway error:", err);
-      throw new Error("AI Gateway request failed");
-    }
-    const data = await res.json();
-    return data.choices?.[0]?.message?.content || "";
-  } else {
-    // Direct Gemini API (native format)
-    const contents = messages.map(m => ({
-      role: m.role === "system" ? "user" : m.role,
-      parts: typeof m.content === "string" 
-        ? [{ text: m.content }]
-        : Array.isArray(m.content) ? m.content : [m.content],
-    }));
+  // Always use Gemini directly
+  const contents = messages.map(m => ({
+    role: m.role === "system" ? "user" : m.role,
+    parts: typeof m.content === "string"
+      ? [{ text: m.content }]
+      : Array.isArray(m.content) ? m.content : [m.content],
+  }));
 
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents,
-          ...(jsonMode ? { generationConfig: { responseMimeType: "application/json" } } : {}),
-        }),
-      }
-    );
-    if (!res.ok) {
-      const err = await res.text();
-      console.error("Gemini API error:", err);
-      throw new Error("Gemini API request failed");
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${geminiKey}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents,
+        ...(jsonMode ? { generationConfig: { responseMimeType: "application/json" } } : {}),
+      }),
     }
-    const data = await res.json();
-    return data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+  );
+  if (!res.ok) {
+    const err = await res.text();
+    console.error("Gemini API error:", err);
+    throw new Error("Gemini API request failed");
   }
+  const data = await res.json();
+  return data.candidates?.[0]?.content?.parts?.[0]?.text || "";
 }
 
 serve(async (req) => {
@@ -79,15 +57,14 @@ serve(async (req) => {
       throw new Error("No content provided. Please upload a file or paste text.");
     }
 
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY");
-    const useLovable = !!LOVABLE_API_KEY;
+    const useLovable = false;
 
-    if (!LOVABLE_API_KEY && !GEMINI_API_KEY) {
-      throw new Error("No AI API key configured");
+    if (!GEMINI_API_KEY) {
+      throw new Error("No AI API key configured. Please set GEMINI_API_KEY in Supabase secrets.");
     }
 
-    console.log(`Using ${useLovable ? "Lovable AI Gateway" : "Direct Gemini API"}`);
+    console.log("Using Direct Gemini API");
     console.log(`Processing ${subject} (${examLevel}) - Year: ${year || "auto-detect"}`);
 
     let extractedText = textContent || "";
